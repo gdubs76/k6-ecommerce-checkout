@@ -1,0 +1,34 @@
+name: k6 checkout smoke test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Start mock store
+        run: |
+          node mock-server/server.js > mock.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf http://localhost:3333/health && break; sleep 1; done
+
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Run smoke profile
+        run: k6 run -e PROFILE=smoke -e THINK_MIN=0.1 -e THINK_MAX=0.3 tests/checkout-journey.js
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-reports
+          path: |
+            reports/
+            mock.log
